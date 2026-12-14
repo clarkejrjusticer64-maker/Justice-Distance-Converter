@@ -1,0 +1,19 @@
+{
+  "name": "justice-distance-converter",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Distance & Length Utility Suite by Justice R. Clarke, Jr. (static site, no build step)",
+  "scripts": {
+    "lint:html": "html-validate index.html",
+    "test": "node --test",
+    "check": "npm run lint:html && npm test",
+    "serve": "python3 -m http.server 8080"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "html-validate": "^9.0.0",
+    "jsdom": "^26.0.0"
+  }
+}
