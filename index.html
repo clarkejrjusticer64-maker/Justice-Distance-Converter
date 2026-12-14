@@ -4,6 +4,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Justice's Distance Converter | JDC</title>
+
+    <!-- Apply the saved (or OS) colour theme before first paint to avoid a flash -->
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('jdc.theme');
+                var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+                if (dark) document.documentElement.classList.add('dark');
+            } catch (e) { /* storage blocked: fall back to light theme */ }
+        })();
+    </script>
     
     <!-- Custom JDC SVG Favicon -->
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%234f46e5'/><path d='M15 50h70' stroke='%2338bdf8' stroke-width='5' stroke-dasharray='6 3'/><path d='M78 44l8 6-8 6' stroke='%2338bdf8' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/><text x='50' y='63' font-family='sans-serif' font-weight='900' font-size='34' fill='white' text-anchor='middle' letter-spacing='-1.5'>JDC</text></svg>">
@@ -18,7 +29,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
     <script>
-        tailwind.config = {
+        if (window.tailwind) tailwind.config = {
             darkMode: 'class',
             theme: {
                 extend: {
@@ -167,7 +178,7 @@
                             <h3 class="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                                 <i class="fa-solid fa-calculator text-indigo-500"></i> Instant Converter
                             </h3>
-                            <button onclick="swapUnits()" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1">
+                            <button onclick="resetValues()" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1">
                                 <i class="fa-solid fa-arrow-rotate-left"></i> Reset Values
                             </button>
                         </div>
@@ -327,7 +338,7 @@
                 <!-- Terminal Input Area -->
                 <div class="p-4 bg-slate-950/80 border-t border-slate-800/80 flex items-center gap-2">
                     <span class="text-emerald-500 font-bold">&gt;</span>
-                    <input type="text" id="terminalInput" placeholder="Type answer and press Enter..." class="w-full bg-transparent text-slate-100 focus:outline-none font-mono text-sm" focus onkeydown="handleTerminalKey(event)">
+                    <input type="text" id="terminalInput" placeholder="Type answer and press Enter..." class="w-full bg-transparent text-slate-100 focus:outline-none font-mono text-sm" onkeydown="handleTerminalKey(event)">
                     <button onclick="submitTerminalInput()" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs transition-colors">
                         Send
                     </button>
@@ -336,7 +347,7 @@
 
             <!-- Program Source Code Viewer Accordion -->
             <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-                <button onclick="toggleCodeView()" class="w-full px-5 py-3.5 text-left font-semibold text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 flex items-center justify-between transition-colors">
+                <button id="codeToggleBtn" type="button" aria-expanded="false" aria-controls="codeViewContainer" onclick="toggleCodeView()" class="w-full px-5 py-3.5 text-left font-semibold text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 flex items-center justify-between transition-colors">
                     <span class="flex items-center gap-2">
                         <i class="fa-brands fa-python text-indigo-500"></i> View Original Python Source Code
                     </span>
@@ -423,6 +434,7 @@ else:
     <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
     <!-- JavaScript Application Logic -->
+    <script src="assets/js/converter.js"></script>
     <script src="assets/js/app.js"></script>
 </body>
 </html>

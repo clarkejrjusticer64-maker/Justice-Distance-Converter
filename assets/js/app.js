@@ -1,236 +1,234 @@
-// Conversion Rates relative to Meters (m)
-const unitToMeters = {
-    'km': 1000,
-    'm': 1,
-    'cm': 0.01,
-    'mm': 0.001,
-    'mi': 1609.344,
-    'ft': 0.3048,
-    'in': 0.0254,
-    'yd': 0.9144,
-    'nmi': 1852
-};
+/*
+ * UI logic for Justice's Distance Converter.
+ * Requires converter.js (which defines the global `JDC`) to be loaded first.
+ */
+'use strict';
 
-const unitLabels = {
-    'km': 'Kilometers (km)',
-    'm': 'Meters (m)',
-    'cm': 'Centimeters (cm)',
-    'mm': 'Millimeters (mm)',
-    'mi': 'Miles (mi)',
-    'ft': 'Feet (ft)',
-    'in': 'Inches (in)',
-    'yd': 'Yards (yd)',
-    'nmi': 'Nautical Miles (nmi)'
-};
+const STORAGE_KEYS = { theme: 'jdc.theme', history: 'jdc.history' };
+const HISTORY_LIMIT = 100;
+const TERMINAL_RESTART_DELAY_MS = 1500;
+
+const TAB_ACTIVE_CLASS = 'px-3 sm:px-4 py-1.5 rounded-lg transition-all duration-150 flex items-center gap-2 bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm font-semibold';
+const TAB_INACTIVE_CLASS = 'px-3 sm:px-4 py-1.5 rounded-lg transition-all duration-150 flex items-center gap-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
 
 let historyLog = [];
 
-// Dark mode state init
-if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-    document.documentElement.classList.add('dark');
-    updateThemeIcon(true);
+const byId = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------------------
+// Storage (localStorage can throw in private mode or when blocked)
+// ---------------------------------------------------------------------------
+
+function storageGet(key) {
+    try {
+        return window.localStorage.getItem(key);
+    } catch (e) {
+        return null;
+    }
 }
+
+function storageSet(key, value) {
+    try {
+        window.localStorage.setItem(key, value);
+    } catch (e) {
+        /* storage unavailable: the app keeps working without persistence */
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Theme (the initial class is applied by a tiny inline script in <head>)
+// ---------------------------------------------------------------------------
 
 function toggleDarkMode() {
     const isDark = document.documentElement.classList.toggle('dark');
+    storageSet(STORAGE_KEYS.theme, isDark ? 'dark' : 'light');
     updateThemeIcon(isDark);
 }
 
 function updateThemeIcon(isDark) {
-    const icon = document.getElementById('themeIcon');
-    if (isDark) {
-        icon.className = 'fa-solid fa-sun text-amber-400';
-    } else {
-        icon.className = 'fa-solid fa-moon text-slate-600';
-    }
+    byId('themeIcon').className = isDark ? 'fa-solid fa-sun text-amber-400' : 'fa-solid fa-moon text-slate-600';
+    byId('themeToggleBtn').setAttribute('aria-pressed', String(isDark));
 }
+
+// ---------------------------------------------------------------------------
+// Converter dashboard
+// ---------------------------------------------------------------------------
 
 function calculateConversion(direction = 'from') {
-    const fromUnit = document.getElementById('fromUnit').value;
-    const toUnit = document.getElementById('toUnit').value;
-    const fromInput = document.getElementById('fromValue');
-    const toInput = document.getElementById('toValue');
+    const fromUnit = byId('fromUnit').value;
+    const toUnit = byId('toUnit').value;
+    const fromInput = byId('fromValue');
+    const toInput = byId('toValue');
 
-    let val;
-    if (direction === 'from') {
-        val = parseFloat(fromInput.value);
-        if (isNaN(val)) {
-            toInput.value = '';
-            updateBreakdown(0, fromUnit, 0, toUnit);
-            return;
-        }
-        const meters = val * unitToMeters[fromUnit];
-        const converted = meters / unitToMeters[toUnit];
-        toInput.value = formatNumber(converted);
-        updateBreakdown(val, fromUnit, converted, toUnit);
-    } else {
-        val = parseFloat(toInput.value);
-        if (isNaN(val)) {
-            fromInput.value = '';
-            updateBreakdown(0, fromUnit, 0, toUnit);
-            return;
-        }
-        const meters = val * unitToMeters[toUnit];
-        const converted = meters / unitToMeters[fromUnit];
-        fromInput.value = formatNumber(converted);
-        updateBreakdown(converted, fromUnit, val, toUnit);
+    const editingFrom = direction === 'from';
+    const source = editingFrom ? fromInput : toInput;
+    const target = editingFrom ? toInput : fromInput;
+    const sourceUnit = editingFrom ? fromUnit : toUnit;
+    const targetUnit = editingFrom ? toUnit : fromUnit;
+
+    const sourceValue = parseFloat(source.value);
+    if (Number.isNaN(sourceValue)) {
+        target.value = '';
+        updateBreakdown(0, fromUnit, 0, toUnit);
+        updateEquivalentTable(0, fromUnit);
+        return;
     }
 
-    updateEquivalentTable(parseFloat(fromInput.value) || 0, fromUnit);
+    const targetValue = JDC.convert(sourceValue, sourceUnit, targetUnit);
+    target.value = JDC.formatNumber(targetValue);
+
+    // Use the exact numbers (not the rounded text in the inputs) for the side panels.
+    const fromValue = editingFrom ? sourceValue : targetValue;
+    const toValue = editingFrom ? targetValue : sourceValue;
+    updateBreakdown(fromValue, fromUnit, toValue, toUnit);
+    updateEquivalentTable(fromValue, fromUnit);
 }
 
-function formatNumber(num) {
-    if (num === 0) return '0';
-    if (Math.abs(num) < 0.0001 || Math.abs(num) >= 1e7) {
-        return num.toExponential(4);
-    }
-    return parseFloat(num.toFixed(6)).toString();
-}
-
-function updateBreakdown(v1, u1, v2, u2) {
-    const ratio = unitToMeters[u1] / unitToMeters[u2];
-    document.getElementById('formulaText').innerText = `Formula: 1 ${u1} = ${formatNumber(ratio)} ${u2}`;
-    document.getElementById('breakdownEq').innerText = `${formatNumber(v1)} ${u1} × ${formatNumber(ratio)} = ${formatNumber(v2)} ${u2}`;
-    
-    const metersVal = v1 * unitToMeters[u1];
-    document.getElementById('breakdownSci').innerText = `${metersVal.toExponential(4)} meters`;
-
-    // Fun facts dynamically based on unit
-    const facts = {
-        'km': 'Kilometers are standard metric units for measuring geographical distances!',
-        'm': '1 meter was originally defined in 1791 as one ten-millionth of the distance from the equator to the North Pole.',
-        'mi': '1 statute mile is exactly 5,280 feet or 1.609344 kilometers.',
-        'ft': 'A foot was historically based on the human foot, standardized to exactly 0.3048 meters in 1959.',
-        'cm': 'There are 100 centimeters in 1 meter and 100,000 in a kilometer.'
-    };
-    document.getElementById('funFactText').innerText = facts[u1] || `Converting ${u1} to ${u2} using standard precision ratios.`;
+function updateBreakdown(fromValue, fromUnit, toValue, toUnit) {
+    const fmt = JDC.formatNumber;
+    const factor = JDC.ratio(fromUnit, toUnit);
+    byId('formulaText').textContent = `Formula: 1 ${fromUnit} = ${fmt(factor)} ${toUnit}`;
+    byId('breakdownEq').textContent = `${fmt(fromValue)} ${fromUnit} × ${fmt(factor)} = ${fmt(toValue)} ${toUnit}`;
+    byId('breakdownSci').textContent = `${(fromValue * JDC.UNIT_TO_METERS[fromUnit]).toExponential(4)} meters`;
+    byId('funFactText').textContent = JDC.FUN_FACTS[fromUnit] || `Converting ${fromUnit} to ${toUnit} using standard precision ratios.`;
 }
 
 function updateEquivalentTable(value, unit) {
-    const meters = value * unitToMeters[unit];
-    document.getElementById('eqKm').innerText = formatNumber(meters / unitToMeters['km']) + ' km';
-    document.getElementById('eqM').innerText = formatNumber(meters) + ' m';
-    document.getElementById('eqMi').innerText = formatNumber(meters / unitToMeters['mi']) + ' mi';
-    document.getElementById('eqFt').innerText = formatNumber(meters / unitToMeters['ft']) + ' ft';
+    const fmt = JDC.formatNumber;
+    byId('eqKm').textContent = `${fmt(JDC.convert(value, unit, 'km'))} km`;
+    byId('eqM').textContent = `${fmt(JDC.convert(value, unit, 'm'))} m`;
+    byId('eqMi').textContent = `${fmt(JDC.convert(value, unit, 'mi'))} mi`;
+    byId('eqFt').textContent = `${fmt(JDC.convert(value, unit, 'ft'))} ft`;
 }
 
-function applyPreset(val, unit) {
-    document.getElementById('fromValue').value = val;
-    document.getElementById('fromUnit').value = unit;
-    document.getElementById('toUnit').value = unit === 'km' ? 'm' : 'km';
+function applyPreset(value, unit) {
+    byId('fromValue').value = value;
+    byId('fromUnit').value = unit;
+    byId('toUnit').value = unit === 'km' ? 'm' : 'km';
     calculateConversion('from');
-    showToast(`Loaded Preset: ${val} ${unit}`);
+    showToast(`Loaded Preset: ${value} ${unit}`);
 }
 
 function triggerSwapAnimation() {
-    const icon = document.getElementById('swapIcon');
+    const icon = byId('swapIcon');
     icon.classList.add('rotate-180');
     setTimeout(() => icon.classList.remove('rotate-180'), 300);
 
-    const fromU = document.getElementById('fromUnit').value;
-    const toU = document.getElementById('toUnit').value;
-
-    document.getElementById('fromUnit').value = toU;
-    document.getElementById('toUnit').value = fromU;
+    const fromUnit = byId('fromUnit').value;
+    byId('fromUnit').value = byId('toUnit').value;
+    byId('toUnit').value = fromUnit;
 
     calculateConversion('from');
 }
 
-function swapUnits() {
-    document.getElementById('fromValue').value = '1';
-    document.getElementById('fromUnit').value = 'km';
-    document.getElementById('toUnit').value = 'm';
+function resetValues() {
+    byId('fromValue').value = '1';
+    byId('fromUnit').value = 'km';
+    byId('toUnit').value = 'm';
     calculateConversion('from');
     showToast('Reset to default values');
 }
 
+// ---------------------------------------------------------------------------
+// "Justice CLI" terminal simulation
+// ---------------------------------------------------------------------------
+
+// 0 = not started, 1 = choose conversion, 2 = enter distance,
+// 3 = finished (waiting to restart), -1 = restarting (input ignored)
 let terminalStep = 0;
 let terminalChoice = null;
+let terminalRestartTimer = null;
 
 function initTerminal() {
-    const screen = document.getElementById('terminalScreen');
-    screen.innerHTML = '';
-    terminalStep = 0;
+    clearTimeout(terminalRestartTimer);
+    terminalRestartTimer = null;
+    byId('terminalScreen').replaceChildren();
     terminalChoice = null;
 
-    appendTerminalLine("Welcome! I'm Justice.", "text-emerald-300 font-bold");
-    appendTerminalLine("This Is A Simple Program Designed To Convert Distances.", "text-slate-300");
-    appendTerminalLine("These Are The Conversion Methods:", "text-slate-300");
-    appendTerminalLine("1. Kilometers To Meters.", "text-amber-300");
-    appendTerminalLine("2. Meters To Kilometers.", "text-amber-300");
-    appendTerminalLine("Enter Your prefered Conversion Type From The Above (1 or 2):", "text-indigo-300 font-semibold mt-2");
+    appendTerminalLine("Welcome! I'm Justice.", 'text-emerald-300 font-bold');
+    appendTerminalLine('This Is A Simple Program Designed To Convert Distances.', 'text-slate-300');
+    appendTerminalLine('These Are The Conversion Methods:', 'text-slate-300');
+    appendTerminalLine('1. Kilometers To Meters.', 'text-amber-300');
+    appendTerminalLine('2. Meters To Kilometers.', 'text-amber-300');
+    appendTerminalLine('Enter Your preferred Conversion Type From The Above (1 or 2):', 'text-indigo-300 font-semibold mt-2');
     terminalStep = 1;
 }
 
-function appendTerminalLine(text, className = "text-slate-300") {
-    const screen = document.getElementById('terminalScreen');
-    const div = document.createElement('div');
-    div.className = className;
-    div.innerText = text;
-    screen.appendChild(div);
+function scheduleTerminalRestart() {
+    terminalStep = -1;
+    terminalRestartTimer = setTimeout(initTerminal, TERMINAL_RESTART_DELAY_MS);
+}
+
+function appendTerminalLine(text, className = 'text-slate-300') {
+    const screen = byId('terminalScreen');
+    const line = document.createElement('div');
+    line.className = className;
+    line.textContent = text;
+    screen.appendChild(line);
     screen.scrollTop = screen.scrollHeight;
 }
 
-function handleTerminalKey(e) {
-    if (e.key === 'Enter') {
+function handleTerminalKey(event) {
+    if (event.key === 'Enter') {
         submitTerminalInput();
     }
 }
 
 function submitTerminalInput() {
-    const input = document.getElementById('terminalInput');
-    const val = input.value.trim();
-    if (!val) return;
+    const input = byId('terminalInput');
+    if (terminalStep === -1) {
+        input.value = '';
+        return;
+    }
 
-    appendTerminalLine(`> ${val}`, "text-slate-400 italic");
+    const value = input.value.trim();
+    // An empty Enter is only meaningful on the final "press Enter to restart" prompt.
+    if (!value && terminalStep !== 3) return;
+
+    appendTerminalLine(`> ${value}`, 'text-slate-400 italic');
     input.value = '';
-
-    processTerminalInput(val);
+    processTerminalInput(value);
 }
 
-function processTerminalInput(val) {
+function processTerminalInput(value) {
     if (terminalStep === 1) {
-        const choice = parseInt(val);
-        if (choice === 1) {
-            terminalChoice = 1;
+        if (value === '1' || value === '2') {
+            terminalChoice = Number(value);
             terminalStep = 2;
-            appendTerminalLine("Enter Distance In Kilometers:", "text-indigo-300 font-semibold");
-        } else if (choice === 2) {
-            terminalChoice = 2;
-            terminalStep = 2;
-            appendTerminalLine("Enter Distance In Meters:", "text-indigo-300 font-semibold");
+            appendTerminalLine(
+                terminalChoice === 1 ? 'Enter Distance In Kilometers:' : 'Enter Distance In Meters:',
+                'text-indigo-300 font-semibold'
+            );
         } else {
-            appendTerminalLine("You Have Made An Invalid Entry.", "text-rose-400 font-bold");
-            appendTerminalLine("Please Restart Your Calculation.", "text-rose-400");
-            appendTerminalLine("--- Restarting Terminal ---", "text-slate-500 mt-2");
-            setTimeout(initTerminal, 1500);
+            appendTerminalLine('You Have Made An Invalid Entry.', 'text-rose-400 font-bold');
+            appendTerminalLine('Please Restart Your Calculation.', 'text-rose-400');
+            appendTerminalLine('--- Restarting Terminal ---', 'text-slate-500 mt-2');
+            scheduleTerminalRestart();
         }
     } else if (terminalStep === 2) {
-        const numVal = parseFloat(val);
-        if (isNaN(numVal)) {
-            appendTerminalLine("Invalid numeric value entered. Please restart.", "text-rose-400");
-            setTimeout(initTerminal, 1500);
+        const distance = Number(value);
+        if (!Number.isFinite(distance)) {
+            appendTerminalLine('Invalid numeric value entered. Please restart.', 'text-rose-400');
+            scheduleTerminalRestart();
             return;
         }
 
-        if (terminalChoice === 1) {
-            const meters = numVal * 1000;
-            appendTerminalLine(`Distance In Meters is: ${meters}`, "text-emerald-400 font-bold text-lg my-1");
-            appendTerminalLine("Thank You!", "text-emerald-300 font-bold");
-        } else if (terminalChoice === 2) {
-            const km = numVal / 1000;
-            appendTerminalLine(`Distance In Kilometers = ${km}`, "text-emerald-400 font-bold text-lg my-1");
-            appendTerminalLine("Thank You!", "text-emerald-300 font-bold");
-        }
+        const kmToMeters = terminalChoice === 1;
+        const result = JDC.cleanFloat(kmToMeters ? distance * 1000 : distance / 1000);
+        appendTerminalLine(
+            kmToMeters ? `Distance In Meters is: ${result}` : `Distance In Kilometers = ${result}`,
+            'text-emerald-400 font-bold text-lg my-1'
+        );
+        appendTerminalLine('Thank You!', 'text-emerald-300 font-bold');
 
-        // Add to history automatically from CLI
+        // Conversions made in the CLI also land in the history log.
         saveHistoryItem(
-            terminalChoice === 1 ? `${numVal} km` : `${numVal} m`,
-            terminalChoice === 1 ? `${numVal * 1000} m` : `${numVal / 1000} km`,
-            terminalChoice === 1 ? 'km × 1000 = m' : 'm / 1000 = km'
+            kmToMeters ? `${distance} km` : `${distance} m`,
+            kmToMeters ? `${result} m` : `${result} km`,
+            kmToMeters ? 'km × 1000 = m' : 'm / 1000 = km'
         );
 
-        appendTerminalLine("\nPress Enter or type anything to restart conversion...", "text-slate-500 text-xs mt-3");
+        appendTerminalLine('Press Enter or type anything to restart conversion...', 'text-slate-500 text-xs mt-3');
         terminalStep = 3;
     } else if (terminalStep === 3) {
         initTerminal();
@@ -243,149 +241,260 @@ function restartTerminal() {
 }
 
 function toggleCodeView() {
-    const container = document.getElementById('codeViewContainer');
-    const chevron = document.getElementById('codeChevron');
-    container.classList.toggle('hidden');
-    chevron.classList.toggle('rotate-180');
+    const hidden = byId('codeViewContainer').classList.toggle('hidden');
+    byId('codeChevron').classList.toggle('rotate-180');
+    byId('codeToggleBtn').setAttribute('aria-expanded', String(!hidden));
+}
+
+// ---------------------------------------------------------------------------
+// History
+// ---------------------------------------------------------------------------
+
+function isValidHistoryItem(item) {
+    return Boolean(item) && typeof item === 'object'
+        && Number.isFinite(item.ts)
+        && typeof item.original === 'string'
+        && typeof item.converted === 'string'
+        && typeof item.formula === 'string';
+}
+
+function loadHistory() {
+    const raw = storageGet(STORAGE_KEYS.history);
+    if (!raw) return [];
+    try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.filter(isValidHistoryItem).slice(0, HISTORY_LIMIT) : [];
+    } catch (e) {
+        return [];
+    }
+}
+
+function persistHistory() {
+    storageSet(STORAGE_KEYS.history, JSON.stringify(historyLog));
 }
 
 function saveCurrentToHistory() {
-    const fromVal = document.getElementById('fromValue').value;
-    const fromUnit = document.getElementById('fromUnit').value;
-    const toVal = document.getElementById('toValue').value;
-    const toUnit = document.getElementById('toUnit').value;
+    const fromValue = byId('fromValue').value;
+    const toValue = byId('toValue').value;
+    if (fromValue === '' || toValue === '') {
+        showToast('Enter a value before saving', 'error');
+        return;
+    }
 
-    const originalStr = `${fromVal} ${fromUnit}`;
-    const convertedStr = `${toVal} ${toUnit}`;
-    const ratio = unitToMeters[fromUnit] / unitToMeters[toUnit];
-    const formulaStr = `1 ${fromUnit} = ${formatNumber(ratio)} ${toUnit}`;
-
-    saveHistoryItem(originalStr, convertedStr, formulaStr);
+    const fromUnit = byId('fromUnit').value;
+    const toUnit = byId('toUnit').value;
+    saveHistoryItem(
+        `${fromValue} ${fromUnit}`,
+        `${toValue} ${toUnit}`,
+        `1 ${fromUnit} = ${JDC.formatNumber(JDC.ratio(fromUnit, toUnit))} ${toUnit}`
+    );
     showToast('Saved conversion to history!');
 }
 
 function saveHistoryItem(original, converted, formula) {
-    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    historyLog.unshift({ time, original, converted, formula });
+    historyLog.unshift({ ts: Date.now(), original, converted, formula });
+    historyLog = historyLog.slice(0, HISTORY_LIMIT);
+    persistHistory();
     renderHistoryTable();
 }
 
+function formatTimestamp(ts) {
+    return new Date(ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'medium' });
+}
+
+function makeCell(text, className) {
+    const cell = document.createElement('td');
+    cell.className = className;
+    cell.textContent = text;
+    return cell;
+}
+
 function renderHistoryTable() {
-    const tbody = document.getElementById('historyTableBody');
-    const emptyMsg = document.getElementById('emptyHistoryMsg');
+    const tbody = byId('historyTableBody');
+    const emptyMessage = byId('emptyHistoryMsg');
+    tbody.replaceChildren();
 
     if (historyLog.length === 0) {
-        tbody.innerHTML = '';
-        emptyMsg.classList.remove('hidden');
+        emptyMessage.classList.remove('hidden');
         return;
     }
+    emptyMessage.classList.add('hidden');
 
-    emptyMsg.classList.add('hidden');
-    tbody.innerHTML = historyLog.map((item, index) => `
-        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-            <td class="px-4 py-3 text-slate-400 font-mono text-xs">${item.time}</td>
-            <td class="px-4 py-3 font-medium text-slate-800 dark:text-slate-200">${item.original}</td>
-            <td class="px-4 py-3 font-semibold text-indigo-600 dark:text-indigo-400">${item.converted}</td>
-            <td class="px-4 py-3 text-slate-500 dark:text-slate-400 font-mono text-xs">${item.formula}</td>
-            <td class="px-4 py-3 text-right">
-                <button onclick="copyText('${item.original} = ${item.converted}')" class="text-slate-400 hover:text-indigo-500 p-1 transition-colors" title="Copy Result">
-                    <i class="fa-solid fa-copy"></i>
-                </button>
-            </td>
-        </tr>
-    `).join('');
+    for (const item of historyLog) {
+        const row = document.createElement('tr');
+        row.className = 'hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors';
+        row.append(
+            makeCell(formatTimestamp(item.ts), 'px-4 py-3 text-slate-600 dark:text-slate-400 font-mono text-xs'),
+            makeCell(item.original, 'px-4 py-3 font-medium text-slate-800 dark:text-slate-200'),
+            makeCell(item.converted, 'px-4 py-3 font-semibold text-indigo-600 dark:text-indigo-400'),
+            makeCell(item.formula, 'px-4 py-3 text-slate-500 dark:text-slate-400 font-mono text-xs')
+        );
+
+        const copyButton = document.createElement('button');
+        copyButton.type = 'button';
+        copyButton.className = 'text-slate-500 hover:text-indigo-500 p-1 transition-colors';
+        copyButton.title = 'Copy Result';
+        copyButton.setAttribute('aria-label', `Copy ${item.original} = ${item.converted}`);
+        const icon = document.createElement('i');
+        icon.className = 'fa-solid fa-copy';
+        icon.setAttribute('aria-hidden', 'true');
+        copyButton.appendChild(icon);
+        copyButton.addEventListener('click', () => copyText(`${item.original} = ${item.converted}`));
+
+        const actions = document.createElement('td');
+        actions.className = 'px-4 py-3 text-right';
+        actions.appendChild(copyButton);
+        row.appendChild(actions);
+
+        tbody.appendChild(row);
+    }
 }
 
 function clearHistory() {
+    if (historyLog.length === 0) {
+        showToast('History is already empty');
+        return;
+    }
+    if (!window.confirm('Clear all saved conversions? This cannot be undone.')) return;
+
     historyLog = [];
+    persistHistory();
     renderHistoryTable();
     showToast('History log cleared');
 }
 
 function exportHistoryCSV() {
     if (historyLog.length === 0) {
-        showToast('History is empty!');
+        showToast('History is empty!', 'error');
         return;
     }
 
-    let csvContent = "data:text/csv;charset=utf-8,Timestamp,Original,Converted,Formula\n";
-    historyLog.forEach(row => {
-        csvContent += `"${row.time}","${row.original}","${row.converted}","${row.formula}"\n`;
-    });
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `justice_distance_history_${Date.now()}.csv`);
+    const blob = new Blob([JDC.buildHistoryCsv(historyLog)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `justice_distance_history_${Date.now()}.csv`;
     document.body.appendChild(link);
     link.click();
-    document.body.removeChild(link);
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast('CSV exported successfully!');
 }
 
+// ---------------------------------------------------------------------------
+// Clipboard and toasts
+// ---------------------------------------------------------------------------
+
 function copyToClipboardResult() {
-    const fromVal = document.getElementById('fromValue').value;
-    const fromUnit = document.getElementById('fromUnit').value;
-    const toVal = document.getElementById('toValue').value;
-    const toUnit = document.getElementById('toUnit').value;
-    copyText(`${fromVal} ${fromUnit} = ${toVal} ${toUnit}`);
+    const fromValue = byId('fromValue').value;
+    const toValue = byId('toValue').value;
+    if (fromValue === '' || toValue === '') {
+        showToast('Nothing to copy yet', 'error');
+        return;
+    }
+    copyText(`${fromValue} ${byId('fromUnit').value} = ${toValue} ${byId('toUnit').value}`);
 }
 
-function copyText(text) {
-    const tempInput = document.createElement('input');
-    tempInput.value = text;
-    document.body.appendChild(tempInput);
-    tempInput.select();
-    document.execCommand('copy');
-    document.body.removeChild(tempInput);
-    showToast(`Copied: "${text}"`);
+function legacyCopy(text) {
+    if (typeof document.execCommand !== 'function') return false;
+    const scratch = document.createElement('textarea');
+    scratch.value = text;
+    scratch.setAttribute('readonly', '');
+    scratch.style.position = 'fixed';
+    scratch.style.opacity = '0';
+    document.body.appendChild(scratch);
+    scratch.select();
+    let copied = false;
+    try {
+        copied = document.execCommand('copy');
+    } catch (e) {
+        copied = false;
+    }
+    scratch.remove();
+    return copied;
 }
 
-function showToast(message) {
-    const container = document.getElementById('toastContainer');
+async function copyText(text) {
+    let copied = false;
+    try {
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            copied = true;
+        }
+    } catch (e) {
+        /* permission denied or unsupported: try the legacy path below */
+    }
+    if (!copied) copied = legacyCopy(text);
+
+    if (copied) {
+        showToast(`Copied: "${text}"`);
+    } else {
+        showToast('Could not copy automatically. Please copy it by hand.', 'error');
+    }
+}
+
+function showToast(message, type = 'success') {
+    const container = byId('toastContainer');
     const toast = document.createElement('div');
     toast.className = 'pointer-events-auto flex items-center gap-2 px-4 py-3 rounded-xl bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 shadow-xl text-xs font-semibold transition-all transform translate-y-2 opacity-0';
-    toast.innerHTML = `<i class="fa-solid fa-circle-check text-indigo-400 dark:text-indigo-600"></i> ${message}`;
-    
+
+    const icon = document.createElement('i');
+    icon.className = type === 'error'
+        ? 'fa-solid fa-circle-exclamation text-amber-400 dark:text-amber-600'
+        : 'fa-solid fa-circle-check text-indigo-400 dark:text-indigo-600';
+    icon.setAttribute('aria-hidden', 'true');
+
+    const text = document.createElement('span');
+    text.textContent = message;
+
+    toast.append(icon, text);
     container.appendChild(toast);
 
-    setTimeout(() => {
-        toast.classList.remove('translate-y-2', 'opacity-0');
-    }, 10);
-
+    setTimeout(() => toast.classList.remove('translate-y-2', 'opacity-0'), 10);
     setTimeout(() => {
         toast.classList.add('opacity-0', 'translate-y-2');
         setTimeout(() => toast.remove(), 300);
     }, 2500);
 }
 
-// Tab Navigation Logic
-function switchTab(tab) {
-    const tabs = ['dashboard', 'terminal', 'history'];
-    tabs.forEach(t => {
-        const content = document.getElementById(`tab${capitalize(t)}`);
-        const btn = document.getElementById(`tabBtn${capitalize(t)}`);
-
-        if (t === tab) {
-            content.classList.remove('hidden');
-            btn.className = "px-3 sm:px-4 py-1.5 rounded-lg transition-all duration-150 flex items-center gap-2 bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm font-semibold";
-        } else {
-            content.classList.add('hidden');
-            btn.className = "px-3 sm:px-4 py-1.5 rounded-lg transition-all duration-150 flex items-center gap-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white";
-        }
-    });
-
-    if (tab === 'terminal' && terminalStep === 0) {
-        initTerminal();
-    }
-}
+// ---------------------------------------------------------------------------
+// Tabs and start-up
+// ---------------------------------------------------------------------------
 
 function capitalize(str) {
     return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
-// Initialize on Load
-window.onload = function() {
+function switchTab(tab) {
+    for (const name of ['dashboard', 'terminal', 'history']) {
+        const panel = byId(`tab${capitalize(name)}`);
+        const button = byId(`tabBtn${capitalize(name)}`);
+        const active = name === tab;
+
+        panel.classList.toggle('hidden', !active);
+        button.className = active ? TAB_ACTIVE_CLASS : TAB_INACTIVE_CLASS;
+        if (active) {
+            button.setAttribute('aria-current', 'page');
+        } else {
+            button.removeAttribute('aria-current');
+        }
+    }
+
+    if (tab === 'terminal') {
+        if (terminalStep === 0) initTerminal();
+        byId('terminalInput').focus();
+    }
+}
+
+function init() {
+    historyLog = loadHistory();
+    updateThemeIcon(document.documentElement.classList.contains('dark'));
     calculateConversion('from');
     renderHistoryTable();
-};
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+} else {
+    init();
+}
