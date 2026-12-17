@@ -11,7 +11,8 @@ Thanks for helping improve the converter.
 
 ## Ground rules
 
-- Keep the site buildless: plain HTML and JavaScript that works from a static host.
+- Keep the site static: no server and no build on the host. Compiled CSS is committed;
+  run `npm run build` after changing classes and commit the result.
 - Build DOM with `textContent` and `createElement`; never inject user-controlled
   text with `innerHTML`.
 - Keep conversion logic in `assets/js/converter.js` (no DOM access) so it stays testable.

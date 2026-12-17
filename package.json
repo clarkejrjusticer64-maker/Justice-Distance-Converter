@@ -4,6 +4,9 @@
   "private": true,
   "description": "Distance & Length Utility Suite by Justice R. Clarke, Jr. (static site, no build step)",
   "scripts": {
+    "build:css": "tailwindcss -c tailwind.config.js -i src/input.css -o assets/css/styles.css --minify",
+    "vendor": "node scripts/vendor-fontawesome.js",
+    "build": "npm run build:css && npm run vendor",
     "lint:html": "html-validate index.html",
     "test": "node --test",
     "check": "npm run lint:html && npm test",
@@ -13,7 +16,9 @@
     "node": ">=20"
   },
   "devDependencies": {
+    "@fortawesome/fontawesome-free": "^6.7.2",
     "html-validate": "^9.0.0",
-    "jsdom": "^26.0.0"
+    "jsdom": "^26.0.0",
+    "tailwindcss": "^3.4.19"
   }
 }
