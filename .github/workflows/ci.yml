@@ -25,3 +25,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      # The compiled CSS and vendored Font Awesome are committed; fail if they are stale.
+      - name: Built assets are up to date
+        run: |
+          npm run build
+          if [ -n "$(git status --porcelain -- assets)" ]; then
+            git status --short -- assets
+            echo "::error::assets/ is out of date. Run 'npm run build' and commit the result."
+            exit 1
+          fi

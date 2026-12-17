@@ -11,7 +11,8 @@ Justice R. Clarke, Jr.
 - **History** – save conversions, copy them, export to CSV. History and theme
   are stored in your browser only (`localStorage`); nothing is sent anywhere.
 
-There is no build step: the site is plain HTML and JavaScript.
+The site is static: the compiled stylesheet and all libraries are committed, so
+it can be hosted anywhere (for example GitHub Pages) and needs no build on the server.
 
 ## Run it
 
@@ -28,7 +29,12 @@ Or just open `index.html` in a browser.
 npm test           # unit tests + jsdom tests of the real page (node:test)
 npm run lint:html  # html-validate
 npm run check      # both; this is what CI runs
+npm run build      # rebuild assets/css/styles.css and re-vendor Font Awesome
 ```
+
+Run `npm run build` and commit the result whenever you add or change a Tailwind
+class in `index.html` or `assets/js/`, or update the Font Awesome package. CI
+fails if the committed files are out of date.
 
 Requires Node 20 or newer.
 
@@ -36,10 +42,12 @@ Requires Node 20 or newer.
 
 | Path | What it is |
 | --- | --- |
-| `index.html` | Markup and styling (Tailwind via CDN) |
+| `index.html` | Page markup |
+| `src/input.css`, `tailwind.config.js` | Tailwind source and config; compiled to `assets/css/styles.css` |
+| `assets/vendor/fontawesome/` | Self-hosted Font Awesome Free (copied by `npm run vendor`, license included) |
 | `assets/js/converter.js` | Pure conversion and formatting logic, no DOM; also loaded by Node tests |
 | `assets/js/app.js` | UI behavior: tabs, history, terminal, theme |
-| `test/` | `converter.test.js` (logic) and `app.test.js` (the real page in jsdom) |
+| `test/` | `converter.test.js` (logic), `app.test.js` (the real page in jsdom) and `assets.test.js` (local files and icon names exist) |
 
 All unit factors live in one table, `UNIT_TO_METERS` in `converter.js`. To add
 a unit, add it there and to `UNIT_LABELS` and `FUN_FACTS` (a test enforces
