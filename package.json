@@ -13,7 +13,7 @@
     "node": ">=20"
   },
   "devDependencies": {
-    "html-validate": "^9.0.0",
-    "jsdom": "^26.0.0"
+    "html-validate": "^11.29.0",
+    "jsdom": "^31.3.0"
   }
 }
